@@ -1,0 +1,107 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Team {
+  id        String   @id @default(uuid())
+  name      String
+  members   User[]
+  captures  ImageCapture[]
+  analyses  ImageAnalysis[]
+  summaries ProgressSummary[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id        String   @id @default(uuid())
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id])
+  captures  ImageCapture[]
+  analyses  ImageAnalysis[]
+  createdAt DateTime @default(now())
+}
+
+model ImageCapture {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  teamId      String
+  team        Team     @relation(fields: [teamId], references: [id])
+  timestamp   DateTime
+  imageData   String   // base64 encoded image
+  countCycle  Int      // 1-15, increments every minute
+  processed   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  analysis    ImageAnalysis?
+  
+  @@index([teamId, countCycle])
+  @@index([userId, countCycle])
+}
+
+model ImageAnalysis {
+  id              String       @id @default(uuid())
+  captureId       String       @unique
+  capture         ImageCapture @relation(fields: [captureId], references: [id])
+  userId          String
+  user            User         @relation(fields: [userId], references: [id])
+  teamId          String
+  team            Team         @relation(fields: [teamId], references: [id])
+  activity        String       // description of what user is doing
+  currentContext  String?      // file/project visible
+  toolsVisible    String[]     // list of tools
+  aiToolsPresent  String[]     // AI tools detected
+  aiBuilding      Boolean      // true if AI is doing the work
+  aiBuildingReason String      // explanation
+  confidence      Float        // 0-1
+  productivityLevel String     // high/medium/low
+  timestamp       DateTime
+  cycleNumber     Int          // which 15-min cycle
+  
+  @@index([teamId, cycleNumber])
+  @@index([userId, cycleNumber])
+}
+
+model ProgressSummary {
+  id              String   @id @default(uuid())
+  teamId          String
+  team            Team     @relation(fields: [teamId], references: [id])
+  cycleNumber     Int      // which 15-min cycle
+  startTime       DateTime
+  endTime         DateTime
+  
+  // GPT OSS 120B results
+  gptScore        Float
+  gptSummary      String
+  gptAiFlag       Boolean
+  gptAiLevel      String   // none/low/medium/high/critical
+  
+  // Llama 70B results
+  llamaScore      Float
+  llamaSummary    String
+  llamaAiFlag     Boolean
+  llamaAiLevel    String   // none/low/medium/high/critical
+  
+  // Mean values
+  meanScore       Float
+  finalAiFlag     Boolean  // true if either model flagged
+  finalAiLevel    String   // max of both levels
+  combinedSummary String   // merged summary
+  
+  // Individual contributions stored as JSON
+  contributions   String   // JSON string of userId -> contribution
+  
+  concerns        String[] // list of concerns
+  recommendations String[] // list of recommendations
+  productivityTrend String // improving/stable/declining
+  collaborationScore Int   // 1-10
+  
+  createdAt       DateTime @default(now())
+  
+  @@index([teamId, cycleNumber])
+  @@unique([teamId, cycleNumber])
+}
